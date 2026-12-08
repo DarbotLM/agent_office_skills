@@ -45,6 +45,9 @@ This repository packages the same Office document manipulation skills used by [C
 
 ### Prerequisites
 
+Use Node.js 20.9.0 or newer for the JavaScript helpers (a supported LTS
+release is recommended). Patched Sharp releases require this minimum.
+
 ```bash
 # Python dependencies
 venv/bin/pip install -r requirements.txt
@@ -216,6 +219,68 @@ This keeps your working directory clean and makes automation easier.
 Most scripts and workflows in this repository come directly from Claude (Anthropic's AI assistant) and are included here verbatim. If Anthropic wishes for this repository to be taken down, please contact me and I will comply immediately.
 
 ## Contributing
+
+### Security remediation (#63, 2026-12-08)
+
+The dependency audit identified five high-severity advisories:
+
+| Dependency | Advisory | Exposure and remediation |
+| --- | --- | --- |
+| Sharp | [GHSA-f88m-g3jw-g9cj](https://github.com/advisories/GHSA-f88m-g3jw-g9cj) | Native libvips vulnerabilities; upgraded to 0.35.6. |
+| Sharp | [GHSA-rgj7-g3m4-5g8c](https://github.com/advisories/GHSA-rgj7-g3m4-5g8c) | Native libheif memory-safety vulnerabilities; upgraded to 0.35.6. |
+| Sharp | [GHSA-wq5f-xc86-pv6w](https://github.com/advisories/GHSA-wq5f-xc86-pv6w) | Native librsvg use-after-free; upgraded to 0.35.6. |
+| image-size | [GHSA-5p2g-fcmc-qvqq](https://github.com/advisories/GHSA-5p2g-fcmc-qvqq) | JXL/HEIF parser infinite loops; overridden to 2.0.4 under PptxGenJS. |
+| image-size | [GHSA-w3rx-r6r6-pgpr](https://github.com/advisories/GHSA-w3rx-r6r6-pgpr) | ICNS parser infinite loop; overridden to 2.0.4 under PptxGenJS. |
+
+Sharp processes images in the HTML-to-PPTX helpers, so malicious image input
+can reach its native decoders when the affected format is processed.
+`image-size` is a transitive production dependency of PptxGenJS; its affected
+parsers can hang on crafted input, although no active call was found in the
+installed PptxGenJS CommonJS bundle. Both dependency paths are patched rather
+than accepting risk. The scoped override is necessary because PptxGenJS 4.0.1
+still declares `image-size ^1.2.1`; 2.0.4 retains the buffer API and avoids
+the Node 22 minimum of newer image-size releases. Do not remove the override
+until the upstream dependency range is patched.
+
+Validation:
+
+```bash
+npm ci
+npm audit
+venv/bin/pip install -r requirements.txt
+venv/bin/pip check
+venv/bin/python -m unittest discover -s public/pdf/scripts -p '*_test.py' -v
+git diff --check
+```
+
+These checks passed: npm reported **0 vulnerabilities**, pip reported no broken
+requirements, and all **10 PDF tests passed**. An in-memory compatibility check
+also passed Sharp SVG-to-PNG conversion, resizing/metadata, image-size buffer
+dimensions, and PptxGenJS image embedding/PPTX serialization. No npm build,
+lint, or test scripts are defined. Full browser rendering and LibreOffice
+conversion were not validated because those runtime tools were unavailable.
+Python dependency consistency is not a Python vulnerability audit.
+
+Inventory and closure remain owner actions for **@dayour** on
+[issue #63](https://github.com/DarbotLM/agent_office_skills/issues/63):
+
+- The only open PR at inventory time was this campaign's
+  [draft PR #64](https://github.com/DarbotLM/agent_office_skills/pull/64);
+  there were no Dependabot PRs or other PRs to remediate.
+- Live [Dependabot](https://github.com/DarbotLM/agent_office_skills/security/dependabot),
+  [code-scanning](https://github.com/DarbotLM/agent_office_skills/security/code-scanning),
+  and [secret-scanning](https://github.com/DarbotLM/agent_office_skills/security/secret-scanning)
+  inventories were blocked by HTTP 403. The issue's counts (5/0/0) are therefore
+  unverified, not refreshed counts; five npm advisories do not establish a
+  one-to-one mapping to those five Dependabot alerts.
+- The [inspected PR CodeQL run](https://github.com/DarbotLM/agent_office_skills/actions/runs/48179918093)
+  passed all three language jobs. Later status runs passed after historical
+  failures; the [latest historical failure](https://github.com/DarbotLM/agent_office_skills/actions/runs/25991402434)
+  has expired logs (HTTP 410), so it was not rerun or changed speculatively.
+- No alerts were dismissed, risks accepted, protections bypassed, or PRs merged.
+  Refresh protected inventories after merge, attach individual alert and commit
+  links and current-head check results to #63, and close it only after review,
+  required checks, and any remaining findings are resolved.
 
 This is a skills repository. To add capabilities:
 
